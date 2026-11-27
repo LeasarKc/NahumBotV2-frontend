@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Navigation,
   ChevronUp,
@@ -10,26 +11,169 @@ import {
   Waypoints,
 } from "lucide-react";
 import useRobotoContext from "../hooks/useRobotoContext";
-import { MoveCommand } from "../types/MoveCommand";
-import { MovementMode } from "../hooks/useRobotoStatus";
+import { MoveCommand, MovePayload, MoveSpeed } from "../types/MoveCommand";
+import { MovementMode, RobotoStatus } from "../hooks/useRobotoStatus";
 
 interface ControlsProps {
   onKonamiInput?: (input: string) => void;
 }
 
-export const Controls = ({ onKonamiInput }: ControlsProps) => {
-  const { socket, robotoStatus } = useRobotoContext();
-  const handleButtonPress = (command: MoveCommand) => {
-    onKonamiInput?.(command);
+const SPEED_LEVELS: readonly { level: 1 | 2 | 3; speed: Exclude<MoveSpeed, 0> }[] = [
+  { level: 1, speed: 30 },
+  { level: 2, speed: 60 },
+  { level: 3, speed: 90 },
+];
 
-    if (!socket) return;
-    socket.emit("move", command);
-  };
+const COMMAND_LABELS: Record<MoveCommand, string> = {
+  [MoveCommand.Forward]: "Adelante",
+  [MoveCommand.Backward]: "Atrás",
+  [MoveCommand.TurnLeft]: "Izquierda",
+  [MoveCommand.TurnRight]: "Derecha",
+  [MoveCommand.Stop]: "Detenido",
+  [MoveCommand.StopMotors]: "Motores detenidos",
+};
+
+const DirectionArrows = ({
+  command,
+  count,
+}: {
+  command:
+    | MoveCommand.Forward
+    | MoveCommand.Backward
+    | MoveCommand.TurnLeft
+    | MoveCommand.TurnRight;
+  count: 1 | 2 | 3;
+}) => {
+  const isVertical =
+    command === MoveCommand.Forward || command === MoveCommand.Backward;
+  const Icon =
+    command === MoveCommand.Forward
+      ? ChevronUp
+      : command === MoveCommand.Backward
+        ? ChevronDown
+        : command === MoveCommand.TurnLeft
+          ? ChevronLeft
+          : ChevronRight;
+
+  return (
+    <span
+      className={`flex items-center justify-center pointer-events-none ${
+        isVertical
+          ? "flex-col -space-y-2.5 sm:-space-y-3"
+          : "flex-row -space-x-2 sm:-space-x-2.5"
+      }`}
+    >
+      {Array.from({ length: count }).map((_, index) => (
+        <Icon key={index} className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6" />
+      ))}
+    </span>
+  );
+};
+
+export const Controls = ({ onKonamiInput }: ControlsProps) => {
+  const { socket, robotoStatus, isConnected } = useRobotoContext();
+  const [activeMove, setActiveMove] = useState<MovePayload>({
+    command: MoveCommand.Stop,
+    speed: 0,
+  });
+
+  const isHoldingRef = useRef(false);
+  const pressIdRef = useRef(0);
+  const lastConfirmedSpeedRef = useRef<number>(robotoStatus.movementSpeed);
+  const cancelPendingMoveRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    lastConfirmedSpeedRef.current = robotoStatus.movementSpeed;
+  }, [robotoStatus.movementSpeed]);
+
+  const cancelPendingMove = useCallback(() => {
+    cancelPendingMoveRef.current?.();
+    cancelPendingMoveRef.current = null;
+  }, []);
+
+  const stopMove = useCallback(
+    (force = false) => {
+      cancelPendingMove();
+      pressIdRef.current += 1;
+
+      const wasHolding = isHoldingRef.current;
+      isHoldingRef.current = false;
+
+      if (!force && !wasHolding) return;
+
+      setActiveMove({ command: MoveCommand.Stop, speed: 0 });
+
+      if (!socket) return;
+      socket.emit("move", MoveCommand.Stop);
+    },
+    [cancelPendingMove, socket]
+  );
+
+  const startMove = useCallback(
+    (command: MoveCommand, speed: Exclude<MoveSpeed, 0>) => {
+      onKonamiInput?.(command);
+      cancelPendingMove();
+
+      pressIdRef.current += 1;
+      const currentPressId = pressIdRef.current;
+      isHoldingRef.current = true;
+      setActiveMove({ command, speed });
+
+      if (!socket) return;
+
+      if (lastConfirmedSpeedRef.current === speed) {
+        socket.emit("move", command);
+        return;
+      }
+
+      const handleSpeedConfirmed = (status: RobotoStatus) => {
+        if (Number(status.movementSpeed) !== speed) return;
+
+        cancelPendingMove();
+        lastConfirmedSpeedRef.current = speed;
+
+        if (pressIdRef.current !== currentPressId || !isHoldingRef.current) {
+          return;
+        }
+
+        socket.emit("move", command);
+      };
+
+      socket.on("receive-current-status", handleSpeedConfirmed);
+      cancelPendingMoveRef.current = () => {
+        socket.off("receive-current-status", handleSpeedConfirmed);
+      };
+
+      socket.emit("speed", speed);
+    },
+    [cancelPendingMove, onKonamiInput, socket]
+  );
 
   const isDogMode = robotoStatus.movementMode === MovementMode.DOG;
   const isMapMode = robotoStatus.movementMode === MovementMode.MAP;
   const isPathMode = robotoStatus.movementMode === MovementMode.PATH;
   const isControlMode = robotoStatus.movementMode === MovementMode.CONTROL;
+
+  useEffect(() => {
+    const handleWindowBlur = () => {
+      stopMove(false);
+    };
+
+    window.addEventListener("blur", handleWindowBlur);
+    return () => {
+      window.removeEventListener("blur", handleWindowBlur);
+      stopMove(false);
+    };
+  }, [stopMove]);
+
+  useEffect(() => {
+    if (!isControlMode) {
+      stopMove(false);
+    }
+  }, [isControlMode, stopMove]);
+
+  const isActive = (command: MoveCommand, speed: MoveSpeed) =>
+    activeMove.command === command && activeMove.speed === speed;
 
   const renderOverlayIcon = () => {
     if (isDogMode)
@@ -47,69 +191,154 @@ export const Controls = ({ onKonamiInput }: ControlsProps) => {
     return null;
   };
 
+  const renderSpeedButton = (
+    command:
+      | MoveCommand.Forward
+      | MoveCommand.Backward
+      | MoveCommand.TurnLeft
+      | MoveCommand.TurnRight,
+    level: 1 | 2 | 3,
+    speed: Exclude<MoveSpeed, 0>
+  ) => {
+    const active = isActive(command, speed);
+    return (
+      <button
+        key={`${command}-${speed}`}
+        type="button"
+        title={`Mantener presionado: ${COMMAND_LABELS[command]} - Velocidad ${level} (${speed})`}
+        aria-label={`${COMMAND_LABELS[command]} velocidad ${speed}`}
+        onPointerDown={(e) => {
+          if (!isControlMode) return;
+          e.preventDefault();
+          try {
+            e.currentTarget.setPointerCapture(e.pointerId);
+          } catch {
+            // Ignorar si el dispositivo/evento no soporta pointer capture
+          }
+          startMove(command, speed);
+        }}
+        onPointerUp={() => stopMove(false)}
+        onPointerCancel={() => stopMove(false)}
+        onLostPointerCapture={() => stopMove(false)}
+        onKeyDown={(e) => {
+          if (!isControlMode || e.repeat) return;
+          if (e.key === " " || e.key === "Enter") {
+            e.preventDefault();
+            startMove(command, speed);
+          }
+        }}
+        onKeyUp={(e) => {
+          if (e.key === " " || e.key === "Enter") {
+            e.preventDefault();
+            stopMove(false);
+          }
+        }}
+        onContextMenu={(e) => e.preventDefault()}
+        className={`flex flex-col items-center justify-center gap-0.5 w-12 h-12 sm:w-16 sm:h-16 md:w-20 md:h-20 rounded-lg transition-colors select-none touch-none ${
+          active
+            ? "bg-blue-600 hover:bg-blue-500 ring-2 ring-blue-300"
+            : "bg-gray-700 hover:bg-gray-600 active:bg-gray-500"
+        } ${!isControlMode ? "opacity-50 cursor-not-allowed" : ""}`}
+        disabled={!isControlMode}
+      >
+        <DirectionArrows command={command} count={level} />
+        <span className="text-[10px] sm:text-xs font-medium leading-none text-gray-300 pointer-events-none">
+          {speed}
+        </span>
+      </button>
+    );
+  };
+
   return (
     <div
-      className={`bg-gray-800 rounded-lg p-4 relative ${
+      className={`bg-gray-800 rounded-lg p-4 sm:p-6 relative ${
         !isControlMode ? "overlay" : ""
       }`}
     >
-      <div className="flex items-center gap-2 mb-4">
-        <Navigation className="w-5 h-5 md:w-6 md:h-6 text-blue-400" />
-        <h2 className="text-lg md:text-xl font-semibold">Controles de Movimiento</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-6">
+        <div className="flex items-center gap-2">
+          <Navigation className="w-5 h-5 md:w-6 md:h-6 text-blue-400" />
+          <h2 className="text-lg md:text-xl font-semibold">
+            Controles de Movimiento
+          </h2>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-4 text-sm">
+          <span className="text-gray-300">
+            Comando:{" "}
+            <strong className="text-white">
+              {COMMAND_LABELS[activeMove.command]} ({activeMove.speed})
+            </strong>
+          </span>
+          <span className="text-gray-300">
+            Robot:{" "}
+            <strong className="text-white">
+              {robotoStatus.running ? "En marcha" : "Detenido"} · Vel:{" "}
+              {robotoStatus.movementSpeed}
+            </strong>
+          </span>
+          <div className="flex items-center gap-2">
+            <div
+              className={`w-3 h-3 rounded-full animate-pulse ${
+                isConnected ? "bg-green-500" : "bg-red-500"
+              }`}
+            ></div>
+            <span>{isConnected ? "Conectado" : "Desconectado"}</span>
+          </div>
+        </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-4 align-center place-items-center">
-        <div></div>
+      <div className="flex flex-col items-center justify-center gap-2 sm:gap-3">
+        {/* Adelante: de mayor velocidad (90) afuera hacia menor (30) cerca del centro */}
+        <div className="flex flex-col items-center gap-2 sm:gap-3">
+          {[...SPEED_LEVELS]
+            .reverse()
+            .map(({ level, speed }) =>
+              renderSpeedButton(MoveCommand.Forward, level, speed)
+            )}
+        </div>
 
-        <button
-          onClick={() => handleButtonPress(MoveCommand.Forward)}
-          className={`bg-gray-700 hover:bg-gray-600  w-[90px] h-[90px] rounded-lg transition-colors active:bg-gray-500 touch-manipulation ${
-            !isControlMode ? "opacity-50 cursor-not-allowed" : ""
-          }`}
-          disabled={!isControlMode}
-        >
-          <ChevronUp className="w-6 h-6 md:w-8 md:h-8 mx-auto" />
-        </button>
+        {/* Fila central: Izquierda (90 -> 60 -> 30) | Parar | Derecha (30 -> 60 -> 90) */}
+        <div className="flex items-center justify-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
+            {[...SPEED_LEVELS]
+              .reverse()
+              .map(({ level, speed }) =>
+                renderSpeedButton(MoveCommand.TurnLeft, level, speed)
+              )}
+          </div>
 
-        <div></div>
-        <button
-          onClick={() => handleButtonPress(MoveCommand.TurnLeft)}
-          className={`bg-gray-700 hover:bg-gray-600 w-[90px] h-[90px] rounded-lg transition-colors active:bg-gray-500 touch-manipulation ${
-            !isControlMode ? "opacity-50 cursor-not-allowed" : ""
-          }`}
-          disabled={!isControlMode}
-        >
-          <ChevronLeft className="w-6 h-6 md:w-8 md:h-8 mx-auto" />
-        </button>
-        <button
-          onClick={() => handleButtonPress(MoveCommand.Stop)}
-          className={`bg-gray-700 hover:bg-gray-600 w-[90px] h-[90px] rounded-lg transition-colors active:bg-gray-500 touch-manipulation ${
-            !isControlMode ? "opacity-50 cursor-not-allowed" : ""
-          }`}
-          disabled={!isControlMode}
-        >
-          <Hand className="w-6 h-6 md:w-8 md:h-8 mx-auto" />
-        </button>
+          <button
+            type="button"
+            title="Parar motores (0)"
+            aria-label="Parar motores"
+            onClick={() => stopMove(true)}
+            className={`flex flex-col items-center justify-center gap-0.5 w-12 h-12 sm:w-16 sm:h-16 md:w-20 md:h-20 rounded-lg transition-colors select-none touch-none ${
+              isActive(MoveCommand.Stop, 0)
+                ? "bg-red-600 hover:bg-red-500 ring-2 ring-red-300"
+                : "bg-red-700/80 hover:bg-red-600 active:bg-red-500"
+            } ${!isControlMode ? "opacity-50 cursor-not-allowed" : ""}`}
+            disabled={!isControlMode}
+          >
+            <Hand className="w-5 h-5 sm:w-6 sm:h-6 md:w-8 md:h-8 mx-auto pointer-events-none" />
+            <span className="text-[10px] sm:text-xs font-medium leading-none pointer-events-none">
+              0
+            </span>
+          </button>
 
-        <button
-          onClick={() => handleButtonPress(MoveCommand.TurnRight)}
-          className={`bg-gray-700 hover:bg-gray-600 w-[90px] h-[90px] rounded-lg transition-colors active:bg-gray-500 touch-manipulation ${
-            !isControlMode ? "opacity-50 cursor-not-allowed" : ""
-          }`}
-          disabled={!isControlMode}
-        >
-          <ChevronRight className="w-6 h-6 md:w-8 md:h-8 mx-auto" />
-        </button>
-        <div></div>
-        <button
-          onClick={() => handleButtonPress(MoveCommand.Backward)}
-          className={`bg-gray-700 hover:bg-gray-600 w-[90px] h-[90px] rounded-lg transition-colors active:bg-gray-500 touch-manipulation ${
-            !isControlMode ? "opacity-50 cursor-not-allowed" : ""
-          }`}
-          disabled={!isControlMode}
-        >
-          <ChevronDown className="w-6 h-6 md:w-8 md:h-8 mx-auto" />
-        </button>
+          <div className="flex items-center gap-2 sm:gap-3">
+            {SPEED_LEVELS.map(({ level, speed }) =>
+              renderSpeedButton(MoveCommand.TurnRight, level, speed)
+            )}
+          </div>
+        </div>
+
+        {/* Atrás: de menor velocidad (30) cerca del centro hacia mayor (90) afuera */}
+        <div className="flex flex-col items-center gap-2 sm:gap-3">
+          {SPEED_LEVELS.map(({ level, speed }) =>
+            renderSpeedButton(MoveCommand.Backward, level, speed)
+          )}
+        </div>
       </div>
 
       {!isControlMode && (

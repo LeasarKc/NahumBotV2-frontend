@@ -20,7 +20,9 @@ export default function useRobotoLocation(): RobotoStatusHook {
     setMovementMode(status.movementMode);
     setRunning(status.running);
     setMovementSpeed(status.movementSpeed);
-    setBombMode(status.bombMode);
+    if (status.bombMode !== undefined) {
+      setBombMode(status.bombMode);
+    }
   }, []);
 
   const robotoStatus = useMemo(() => {

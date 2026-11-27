@@ -1,134 +1,128 @@
 import { useEffect } from "react";
-import { Header } from "./components/Header";
-import { VideoFeed } from "./components/VideoFeed";
+// import { Header } from "./components/Header";
+// import { VideoFeed } from "./components/VideoFeed";
 import { Controls } from "./components/Controls";
-import { GPSInfo } from "./components/GPSInfo";
+// import { GPSInfo } from "./components/GPSInfo";
 import useRobotoContext from "./hooks/useRobotoContext";
 
-import { Text } from "lucide-react";
-import { BombModeEnum } from "./hooks/useRobotoBomb";
+// import { Text } from "lucide-react";
+// import { BombModeEnum } from "./hooks/useRobotoBomb";
+import { RobotoStatus } from "./hooks/useRobotoStatus";
 
 export default function App() {
   const {
     konamiActivated,
     addToSequence,
-    streamFrame,
+    // streamFrame,
     socket,
-    setStreamFrame,
-    setCoordinates,
-    setDirection,
-    setHeading,
-    setOrientation,
-    setSpeed,
+    // setStreamFrame,
+    // setCoordinates,
+    // setDirection,
+    // setHeading,
+    // setOrientation,
+    // setSpeed,
     changeRobotoStatus,
-    setSensorHistory,
-    sensorHistory,
-    setBombMode,
-    robotoStatus,
-    coordinates,
+    // setSensorHistory,
+    // sensorHistory,
+    // setBombMode,
+    // robotoStatus,
+    // coordinates,
   } = useRobotoContext();
 
-  const { bombMode } = robotoStatus;
-  const handleButtonPress = () => {
-    if (!socket) return;
-    socket.emit("sensors");
-  };
+  // const { bombMode } = robotoStatus;
+  // const handleButtonPress = () => {
+  //   if (!socket) return;
+  //   socket.emit("sensors");
+  // };
 
-  const handleFillingBombToggle = () => {
-    console.log("Llenando...");
-    if (!socket) return;
-    if (robotoStatus.bombMode === BombModeEnum.FILL) {
-      socket.emit("change-water-bomb-mode", BombModeEnum.NONE);
-    } else {
-      socket.emit("change-water-bomb-mode", BombModeEnum.FILL);
-    }
-  };
+  // const handleFillingBombToggle = () => {
+  //   console.log("Llenando...");
+  //   if (!socket) return;
+  //   if (robotoStatus.bombMode === BombModeEnum.FILL) {
+  //     socket.emit("change-water-bomb-mode", BombModeEnum.NONE);
+  //   } else {
+  //     socket.emit("change-water-bomb-mode", BombModeEnum.FILL);
+  //   }
+  // };
 
-  const handleEmptyBombToggle = () => {
-    console.log("Vaciando...");
-    if (!socket) return;
-    if (robotoStatus.bombMode === BombModeEnum.EMPTY) {
-      socket.emit("change-water-bomb-mode", BombModeEnum.NONE);
-    } else {
-      socket.emit("change-water-bomb-mode", BombModeEnum.EMPTY);
-    }
-  };
+  // const handleEmptyBombToggle = () => {
+  //   console.log("Vaciando...");
+  //   if (!socket) return;
+  //   if (robotoStatus.bombMode === BombModeEnum.EMPTY) {
+  //     socket.emit("change-water-bomb-mode", BombModeEnum.NONE);
+  //   } else {
+  //     socket.emit("change-water-bomb-mode", BombModeEnum.EMPTY);
+  //   }
+  // };
 
   useEffect(() => {
     if (!socket) return;
 
-    socket.on("receive-video-stream", (data) => {
-      setStreamFrame(data);
-    });
-    socket.on("receive-gps-update", (data) => {
-      setCoordinates(data);
-    });
-    socket.on("receive-gps-speed", (data) => {
-      setSpeed(data);
-    });
-    socket.on("receive-gps-orientation", (data) => {
-      setOrientation(data);
-    });
-    socket.on("receive-direction", (data) => {
-      setDirection(data);
-    });
-    socket.on("receive-heading", (data) => {
-      setHeading(data);
-    });
-    socket.on("receive-current-status", (data) => {
+    // socket.on("receive-video-stream", (data) => {
+    //   setStreamFrame(data);
+    // });
+    // socket.on("receive-gps-update", (data) => {
+    //   setCoordinates(data);
+    // });
+    // socket.on("receive-gps-speed", (data) => {
+    //   setSpeed(data);
+    // });
+    // socket.on("receive-gps-orientation", (data) => {
+    //   setOrientation(data);
+    // });
+    // socket.on("receive-direction", (data) => {
+    //   setDirection(data);
+    // });
+    // socket.on("receive-heading", (data) => {
+    //   setHeading(data);
+    // });
+    const handleCurrentStatus = (data: RobotoStatus) => {
       console.log(data);
       changeRobotoStatus(data);
-    });
-    socket.on("receive-water-bomb-status", (data) => {
-      console.log(data);
-      setBombMode(data);
-    });
-    socket.on("receive-current-sensors", (data) => {
-      console.log(data);
-      setSensorHistory([
-        {
-          tds: data.tds,
-          turbidez: data.turbidez,
-          ph: data.ph,
-          temperaturaAfuera: data.temperaturaMuestra,
-          temperaturaSumergido: data.temperaturaSumergido,
-          rayosUV: data.rayosUV,
-          latitud: coordinates ? coordinates!.latitude : 0,
-          longitud: coordinates ? coordinates!.longitude : 0,
-        },
-        ...sensorHistory,
-      ]);
-    });
-  }, [
-    coordinates,
-    changeRobotoStatus,
-    setCoordinates,
-    setDirection,
-    setHeading,
-    setOrientation,
-    setSpeed,
-    setStreamFrame,
-    socket,
-    setSensorHistory,
-    sensorHistory,
-    setBombMode,
-  ]);
+    };
+    socket.on("receive-current-status", handleCurrentStatus);
+    // socket.on("receive-water-bomb-status", (data) => {
+    //   console.log(data);
+    //   setBombMode(data);
+    // });
+    // socket.on("receive-current-sensors", (data) => {
+    //   console.log(data);
+    //   setSensorHistory([
+    //     {
+    //       tds: data.tds,
+    //       turbidez: data.turbidez,
+    //       ph: data.ph,
+    //       temperaturaAfuera: data.temperaturaMuestra,
+    //       temperaturaSumergido: data.temperaturaSumergido,
+    //       rayosUV: data.rayosUV,
+    //       latitud: coordinates ? coordinates!.latitude : 0,
+    //       longitud: coordinates ? coordinates!.longitude : 0,
+    //     },
+    //     ...sensorHistory,
+    //   ]);
+    // });
+
+    return () => {
+      socket.off("receive-current-status", handleCurrentStatus);
+    };
+  }, [changeRobotoStatus, socket]);
+
   return (
     <div
-      className={`min-h-screen bg-gray-900 text-white p-4 md:p-6 transition-all duration-300 ${
+      className={`min-h-screen bg-gray-900 text-white p-4 md:p-6 transition-all duration-300 flex items-center justify-center ${
         konamiActivated ? "turbo-mode" : ""
       }`}
     >
-      <div className="max-w-7xl mx-auto space-y-4 md:space-y-6">
+      <div className="w-full max-w-3xl mx-auto space-y-4 md:space-y-6">
         <div className="flex flex-col gap-4">
-          <div className="grid grid-cols-[4fr_2fr] gap-4">
+          {/* <div className="grid grid-cols-[4fr_2fr] gap-4">
             <VideoFeed turboMode={konamiActivated} streamFrame={streamFrame} />
             <GPSInfo />
-          </div>
+          </div> */}
 
-          <div className="grid grid-cols-[2fr_5fr] gap-4">
+          <div>
             <Controls onKonamiInput={addToSequence} />
-            <div
+            {/* <div
               className={`bg-gray-800 rounded-lg p-4 flex flex-col px-4 py-4`}
             >
               <div className="flex justify-between mb-4 items-center">
@@ -240,7 +234,7 @@ export default function App() {
                   </div>
                 ))}
               </div>
-            </div>
+            </div> */}
           </div>
         </div>
       </div>
