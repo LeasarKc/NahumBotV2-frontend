@@ -78,6 +78,24 @@ export default function App() {
     }
   }, [enabledModules.camera, setStreamFrame]);
 
+  // Informar al backend qué módulos están activos en este cliente
+  useEffect(() => {
+    if (!socket) return;
+
+    const syncActiveModules = () => {
+      socket.emit("set-active-modules", enabledModules);
+    };
+
+    if (socket.connected) {
+      syncActiveModules();
+    }
+    socket.on("connect", syncActiveModules);
+
+    return () => {
+      socket.off("connect", syncActiveModules);
+    };
+  }, [enabledModules, socket]);
+
   useEffect(() => {
     if (!socket) return;
 
