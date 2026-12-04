@@ -7,6 +7,7 @@ import useIsConnected from "../hooks/useIsConnected";
 import useRobotoStatus from "../hooks/useRobotoStatus";
 import useRobotoSensors from "../hooks/useRobotoSensors";
 import useEnabledModules from "../hooks/useEnabledModules";
+import useTrajectoryLog from "../hooks/useTrajectoryLog";
 
 export const RobotoContextProvider = ({ children }: Props) => {
   const socket = useSocket();
@@ -16,6 +17,7 @@ export const RobotoContextProvider = ({ children }: Props) => {
   const robotoStatusHook = useRobotoStatus();
   const robotoSensorsHook = useRobotoSensors();
   const enabledModulesHook = useEnabledModules();
+  const trajectoryLogHook = useTrajectoryLog(socket);
 
   const isConnected = useIsConnected(socket);
 
@@ -26,6 +28,7 @@ export const RobotoContextProvider = ({ children }: Props) => {
     ...robotoStatusHook,
     ...robotoSensorsHook,
     ...enabledModulesHook,
+    ...trajectoryLogHook,
 
     socket,
     isConnected,

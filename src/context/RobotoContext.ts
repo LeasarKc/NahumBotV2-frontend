@@ -3,13 +3,18 @@ import { RobotoLocationHook } from "../hooks/useRobotoLocation";
 import { RobotoStreamHook } from "../hooks/useRobotoStream";
 import { Socket } from "socket.io-client";
 import { KonamiCodeHook } from "../hooks/useKonamiCode";
-import { MovementMode, RobotoStatusHook } from "../hooks/useRobotoStatus";
+import {
+  DEFAULT_MOTOR_TELEMETRY,
+  MovementMode,
+  RobotoStatusHook,
+} from "../hooks/useRobotoStatus";
 import { RobotoSensorsHook } from "../hooks/useRobotoSensors";
 import { BombModeEnum } from "../hooks/useRobotoBomb";
 import {
   DEFAULT_ENABLED_MODULES,
   EnabledModulesHook,
 } from "../hooks/useEnabledModules";
+import { TrajectoryLogHook } from "../hooks/useTrajectoryLog";
 
 const RobotoContext = createContext<RobotoContextI>({
   streamFrame: null,
@@ -66,6 +71,8 @@ const RobotoContext = createContext<RobotoContextI>({
   setMovementSpeed: function (): void {
     throw new Error("Function not implemented.");
   },
+  motorTelemetry: DEFAULT_MOTOR_TELEMETRY,
+  setMotorTelemetry: () => {},
   setTds: function (): void {
     throw new Error("Function not implemented.");
   },
@@ -114,6 +121,13 @@ const RobotoContext = createContext<RobotoContextI>({
   toggleModule: () => {},
   setModuleEnabled: () => {},
   setEnabledModules: () => {},
+  trajectoryLog: null,
+  setTrajectoryLog: () => {},
+  isLoadingTrajectoryLog: false,
+  setIsLoadingTrajectoryLog: () => {},
+  trajectoryLogError: null,
+  setTrajectoryLogError: () => {},
+  requestTrajectoryLog: () => {},
 });
 
 export type RobotoContextI = RobotoStreamHook &
@@ -121,7 +135,8 @@ export type RobotoContextI = RobotoStreamHook &
   KonamiCodeHook &
   RobotoSensorsHook &
   RobotoStatusHook &
-  EnabledModulesHook & {
+  EnabledModulesHook &
+  TrajectoryLogHook & {
     socket: Socket | null;
     isConnected: boolean;
   };

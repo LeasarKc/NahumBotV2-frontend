@@ -6,8 +6,9 @@ import { GPSInfo } from "./components/GPSInfo";
 import { ModuleSelector } from "./components/ModuleSelector";
 import useRobotoContext from "./hooks/useRobotoContext";
 import { BombModeEnum } from "./hooks/useRobotoBomb";
-import { RobotoStatus } from "./hooks/useRobotoStatus";
+import { MotorTelemetry, RobotoStatus } from "./hooks/useRobotoStatus";
 import { CoordinatesI, Direction } from "./hooks/useRobotoLocation";
+import { TrajectoryLogData } from "./hooks/useTrajectoryLog";
 
 interface IncomingSensorData {
   tds: number;
@@ -39,6 +40,10 @@ export default function App() {
     robotoStatus,
     coordinates,
     enabledModules,
+    setTrajectoryLog,
+    setIsLoadingTrajectoryLog,
+    setTrajectoryLogError,
+    setMotorTelemetry,
   } = useRobotoContext();
 
   const { bombMode } = robotoStatus;
@@ -150,6 +155,31 @@ export default function App() {
       ]);
     };
 
+    const handleTrajectoryLog = (data: TrajectoryLogData) => {
+      setTrajectoryLog(data);
+      setIsLoadingTrajectoryLog(false);
+      setTrajectoryLogError(null);
+    };
+    const handleRobotError = (err: { event?: string; message?: string }) => {
+      if (err?.event === "get-trajectory-log") {
+        setTrajectoryLogError(
+          err.message || "Error obteniendo el archivo de trayectoria"
+        );
+        setIsLoadingTrajectoryLog(false);
+      }
+    };
+
+    const handleMotorTelemetry = (data: MotorTelemetry) => {
+      setMotorTelemetry(data);
+    };
+
+    socket.on("receive-trajectory-log", handleTrajectoryLog);
+    socket.on("robot-error", handleRobotError);
+
+    if (enabledModules.motors) {
+      socket.on("receive-motor-telemetry", handleMotorTelemetry);
+    }
+
     if (enabledModules.camera) {
       socket.on("receive-video-stream", handleVideoStream);
     }
@@ -184,6 +214,9 @@ export default function App() {
       socket.off("receive-current-status", handleCurrentStatus);
       socket.off("receive-water-bomb-status", handleWaterBombStatus);
       socket.off("receive-current-sensors", handleCurrentSensors);
+      socket.off("receive-trajectory-log", handleTrajectoryLog);
+      socket.off("robot-error", handleRobotError);
+      socket.off("receive-motor-telemetry", handleMotorTelemetry);
     };
   }, [
     changeRobotoStatus,
@@ -196,10 +229,14 @@ export default function App() {
     setCoordinates,
     setDirection,
     setHeading,
+    setIsLoadingTrajectoryLog,
+    setMotorTelemetry,
     setOrientation,
     setSensorHistory,
     setSpeed,
     setStreamFrame,
+    setTrajectoryLog,
+    setTrajectoryLogError,
     socket,
   ]);
 

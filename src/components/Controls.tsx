@@ -70,8 +70,108 @@ const DirectionArrows = ({
   );
 };
 
+const formatSignedSpeed = (speed: number) => {
+  const rounded = Math.round(speed);
+  if (rounded > 0) return `+${rounded}%`;
+  return `${rounded}%`;
+};
+
+const MotorRampGauge = ({
+  label,
+  pinLabel,
+  currentSpeed,
+  targetSpeed,
+  currentPulseUs,
+}: {
+  label: string;
+  pinLabel: string;
+  currentSpeed: number;
+  targetSpeed: number;
+  currentPulseUs: number;
+}) => {
+  const clampedCurrent = Math.max(-100, Math.min(100, currentSpeed));
+  const clampedTarget = Math.max(-100, Math.min(100, targetSpeed));
+  const isRamping = Math.abs(clampedTarget - clampedCurrent) >= 1;
+  const isAccelerating =
+    isRamping && Math.abs(clampedTarget) > Math.abs(clampedCurrent);
+
+  // Posición de la barra desde el centro (50% = neutro / 0%)
+  const fillLeftPct =
+    clampedCurrent >= 0 ? 50 : 50 - Math.abs(clampedCurrent) / 2;
+  const fillWidthPct = Math.abs(clampedCurrent) / 2;
+  const targetMarkerLeftPct = 50 + clampedTarget / 2;
+
+  return (
+    <div className="bg-gray-900/60 border border-gray-700/80 rounded-lg p-3 space-y-2">
+      <div className="flex items-center justify-between gap-2 text-xs sm:text-sm">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="font-semibold text-white truncate">{label}</span>
+          <span className="text-[11px] font-mono text-gray-400">
+            {pinLabel}
+          </span>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          {isRamping ? (
+            <span
+              className={`text-[11px] font-medium px-2 py-0.5 rounded-full ${
+                isAccelerating
+                  ? "bg-blue-500/20 text-blue-300 border border-blue-500/30"
+                  : "bg-amber-500/20 text-amber-300 border border-amber-500/30"
+              }`}
+            >
+              {isAccelerating ? "Acelerando" : "Desacelerando"}
+            </span>
+          ) : (
+            <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-gray-700 text-gray-300">
+              Estable
+            </span>
+          )}
+          <span className="font-mono text-xs text-gray-300">
+            {currentPulseUs} µs
+          </span>
+        </div>
+      </div>
+
+      {/* Barra bidireccional (-100% reversa | 0% neutro | +100% avance) */}
+      <div className="relative h-3.5 bg-gray-700 rounded-full overflow-hidden">
+        {/* Línea central de neutro (0%) */}
+        <div className="absolute left-1/2 top-0 bottom-0 w-0.5 bg-gray-400/70 -translate-x-1/2 z-10" />
+
+        {/* Potencia actual real del ESC */}
+        {fillWidthPct > 0 && (
+          <div
+            className={`absolute top-0 bottom-0 transition-[left,width] duration-75 ease-linear ${
+              clampedCurrent >= 0 ? "bg-blue-500" : "bg-amber-500"
+            }`}
+            style={{
+              left: `${fillLeftPct}%`,
+              width: `${fillWidthPct}%`,
+            }}
+          />
+        )}
+
+        {/* Indicador de velocidad objetivo */}
+        <div
+          className="absolute top-0 bottom-0 w-1 bg-white shadow z-20 -translate-x-1/2 transition-[left] duration-75"
+          style={{ left: `${targetMarkerLeftPct}%` }}
+          title={`Objetivo: ${formatSignedSpeed(clampedTarget)}`}
+        />
+      </div>
+
+      <div className="flex items-center justify-between text-[11px] text-gray-400 font-mono">
+        <span>-100%</span>
+        <span className="text-gray-200 font-semibold">
+          Real: {formatSignedSpeed(clampedCurrent)} · Obj:{" "}
+          {formatSignedSpeed(clampedTarget)}
+        </span>
+        <span>+100%</span>
+      </div>
+    </div>
+  );
+};
+
 export const Controls = ({ onKonamiInput }: ControlsProps) => {
-  const { socket, robotoStatus, isConnected, enabledModules } =
+  const { socket, robotoStatus, isConnected, enabledModules, motorTelemetry } =
     useRobotoContext();
   const [activeMove, setActiveMove] = useState<MovePayload>({
     command: MoveCommand.Stop,
@@ -288,6 +388,23 @@ export const Controls = ({ onKonamiInput }: ControlsProps) => {
             <span>{isConnected ? "Conectado" : "Desconectado"}</span>
           </div>
         </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-6">
+        <MotorRampGauge
+          label="Motor Izquierdo"
+          pinLabel="GPIO 18"
+          currentSpeed={motorTelemetry.leftSpeed}
+          targetSpeed={motorTelemetry.targetLeftSpeed}
+          currentPulseUs={motorTelemetry.leftPulseUs}
+        />
+        <MotorRampGauge
+          label="Motor Derecho"
+          pinLabel="GPIO 13"
+          currentSpeed={motorTelemetry.rightSpeed}
+          targetSpeed={motorTelemetry.targetRightSpeed}
+          currentPulseUs={motorTelemetry.rightPulseUs}
+        />
       </div>
 
       <div className="flex flex-col items-center justify-center gap-2 sm:gap-3">
