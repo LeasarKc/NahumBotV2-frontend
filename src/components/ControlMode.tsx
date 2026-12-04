@@ -3,9 +3,9 @@ import useRobotoContext from "../hooks/useRobotoContext";
 import { MovementMode } from "../hooks/useRobotoStatus";
 
 export const ControlMode = () => {
-  const { socket, robotoStatus } = useRobotoContext();
+  const { socket, robotoStatus, enabledModules } = useRobotoContext();
   const handleButtonPress = (command: MovementMode) => {
-    if (!socket) return;
+    if (!socket || !enabledModules.motors) return;
     socket.emit("change-mode", command);
   };
 

@@ -39,14 +39,18 @@ export const GPSInfo = ({ turboMode = false }: Props) => {
               <div className="bg-gray-700 rounded-lg p-3 md:p-4">
                 <div className="text-xs md:text-sm text-gray-400">Latitud</div>
                 <div className="text-base md:text-lg font-semibold">
-                  {coordinates.latitude.toFixed(5) + "° N"}
+                  {`${Math.abs(coordinates.latitude).toFixed(5)}° ${
+                    coordinates.latitude >= 0 ? "N" : "S"
+                  }`}
                 </div>
               </div>
 
               <div className="bg-gray-700 rounded-lg p-3 md:p-4">
                 <div className="text-xs md:text-sm text-gray-400">Longitud</div>
                 <div className="text-base md:text-lg font-semibold">
-                  {coordinates.longitude.toFixed(5) + "° W"}
+                  {`${Math.abs(coordinates.longitude).toFixed(5)}° ${
+                    coordinates.longitude >= 0 ? "E" : "W"
+                  }`}
                 </div>
               </div>
             </>
@@ -66,8 +70,8 @@ export const GPSInfo = ({ turboMode = false }: Props) => {
           <div className="bg-gray-700 rounded-lg p-3 md:p-4">
             <div className="text-xs md:text-sm text-gray-400">Orientación</div>
             <div className="text-base md:text-lg font-semibold">
-              {robotoLocation.orientation
-                ? robotoLocation.orientation.toFixed(2) + "°"
+              {robotoLocation.orientation !== null
+                ? `${robotoLocation.orientation.toFixed(2)}°`
                 : "N/A"}
             </div>
           </div>

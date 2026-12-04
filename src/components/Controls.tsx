@@ -71,7 +71,8 @@ const DirectionArrows = ({
 };
 
 export const Controls = ({ onKonamiInput }: ControlsProps) => {
-  const { socket, robotoStatus, isConnected } = useRobotoContext();
+  const { socket, robotoStatus, isConnected, enabledModules } =
+    useRobotoContext();
   const [activeMove, setActiveMove] = useState<MovePayload>({
     command: MoveCommand.Stop,
     speed: 0,
@@ -103,14 +104,15 @@ export const Controls = ({ onKonamiInput }: ControlsProps) => {
 
       setActiveMove({ command: MoveCommand.Stop, speed: 0 });
 
-      if (!socket) return;
+      if (!socket || !enabledModules.motors) return;
       socket.emit("move", MoveCommand.Stop);
     },
-    [cancelPendingMove, socket]
+    [cancelPendingMove, enabledModules.motors, socket]
   );
 
   const startMove = useCallback(
     (command: MoveCommand, speed: Exclude<MoveSpeed, 0>) => {
+      if (!enabledModules.motors) return;
       onKonamiInput?.(command);
       cancelPendingMove();
 
@@ -146,7 +148,7 @@ export const Controls = ({ onKonamiInput }: ControlsProps) => {
 
       socket.emit("speed", speed);
     },
-    [cancelPendingMove, onKonamiInput, socket]
+    [cancelPendingMove, enabledModules.motors, onKonamiInput, socket]
   );
 
   const isDogMode = robotoStatus.movementMode === MovementMode.DOG;

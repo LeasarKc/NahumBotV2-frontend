@@ -6,6 +6,10 @@ import { KonamiCodeHook } from "../hooks/useKonamiCode";
 import { MovementMode, RobotoStatusHook } from "../hooks/useRobotoStatus";
 import { RobotoSensorsHook } from "../hooks/useRobotoSensors";
 import { BombModeEnum } from "../hooks/useRobotoBomb";
+import {
+  DEFAULT_ENABLED_MODULES,
+  EnabledModulesHook,
+} from "../hooks/useEnabledModules";
 
 const RobotoContext = createContext<RobotoContextI>({
   streamFrame: null,
@@ -73,16 +77,51 @@ const RobotoContext = createContext<RobotoContextI>({
   robotoSensors: {
     tds: null,
     turbidez: null,
+    ph: null,
+    temperaturaAfuera: null,
+    temperaturaSumergido: null,
+    rayosUV: null,
+    latitud: null,
+    longitud: null,
+  },
+  ph: null,
+  setPh: function (): void {
+    throw new Error("Function not implemented.");
+  },
+  temperaturaAfuera: null,
+  setTemperaturaAfuera: function (): void {
+    throw new Error("Function not implemented.");
+  },
+  temperaturaSumergido: null,
+  setTemperaturaSumergido: function (): void {
+    throw new Error("Function not implemented.");
+  },
+  rayosUV: null,
+  setRayosUV: function (): void {
+    throw new Error("Function not implemented.");
+  },
+  latitud: null,
+  setLatitud: function (): void {
+    throw new Error("Function not implemented.");
+  },
+  longitud: null,
+  setLongitud: function (): void {
+    throw new Error("Function not implemented.");
   },
   sensorHistory: [],
   setSensorHistory: () => {},
+  enabledModules: DEFAULT_ENABLED_MODULES,
+  toggleModule: () => {},
+  setModuleEnabled: () => {},
+  setEnabledModules: () => {},
 });
 
 export type RobotoContextI = RobotoStreamHook &
   RobotoLocationHook &
   KonamiCodeHook &
   RobotoSensorsHook &
-  RobotoStatusHook & {
+  RobotoStatusHook &
+  EnabledModulesHook & {
     socket: Socket | null;
     isConnected: boolean;
   };
