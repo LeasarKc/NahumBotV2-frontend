@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Navigation,
   ChevronUp,
@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import useRobotoContext from "../hooks/useRobotoContext";
 import { MoveCommand, MovePayload, MoveSpeed } from "../types/MoveCommand";
-import { MovementMode, RobotoStatus } from "../hooks/useRobotoStatus";
+import { MovementMode } from "../hooks/useRobotoStatus";
 
 interface ControlsProps {
   onKonamiInput?: (input: string) => void;
@@ -70,185 +70,32 @@ const DirectionArrows = ({
   );
 };
 
-const formatSignedSpeed = (speed: number) => {
-  const rounded = Math.round(speed);
-  if (rounded > 0) return `+${rounded}%`;
-  return `${rounded}%`;
-};
-
-const MotorRampGauge = ({
-  label,
-  pinLabel,
-  currentSpeed,
-  targetSpeed,
-  currentPulseUs,
-}: {
-  label: string;
-  pinLabel: string;
-  currentSpeed: number;
-  targetSpeed: number;
-  currentPulseUs: number;
-}) => {
-  const clampedCurrent = Math.max(-100, Math.min(100, currentSpeed));
-  const clampedTarget = Math.max(-100, Math.min(100, targetSpeed));
-  const isRamping = Math.abs(clampedTarget - clampedCurrent) >= 1;
-  const isAccelerating =
-    isRamping && Math.abs(clampedTarget) > Math.abs(clampedCurrent);
-
-  // Posición de la barra desde el centro (50% = neutro / 0%)
-  const fillLeftPct =
-    clampedCurrent >= 0 ? 50 : 50 - Math.abs(clampedCurrent) / 2;
-  const fillWidthPct = Math.abs(clampedCurrent) / 2;
-  const targetMarkerLeftPct = 50 + clampedTarget / 2;
-
-  return (
-    <div className="bg-gray-900/60 border border-gray-700/80 rounded-lg p-3 space-y-2">
-      <div className="flex items-center justify-between gap-2 text-xs sm:text-sm">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="font-semibold text-white truncate">{label}</span>
-          <span className="text-[11px] font-mono text-gray-400">
-            {pinLabel}
-          </span>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          {isRamping ? (
-            <span
-              className={`text-[11px] font-medium px-2 py-0.5 rounded-full ${
-                isAccelerating
-                  ? "bg-blue-500/20 text-blue-300 border border-blue-500/30"
-                  : "bg-amber-500/20 text-amber-300 border border-amber-500/30"
-              }`}
-            >
-              {isAccelerating ? "Acelerando" : "Desacelerando"}
-            </span>
-          ) : (
-            <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-gray-700 text-gray-300">
-              Estable
-            </span>
-          )}
-          <span className="font-mono text-xs text-gray-300">
-            {currentPulseUs} µs
-          </span>
-        </div>
-      </div>
-
-      {/* Barra bidireccional (-100% reversa | 0% neutro | +100% avance) */}
-      <div className="relative h-3.5 bg-gray-700 rounded-full overflow-hidden">
-        {/* Línea central de neutro (0%) */}
-        <div className="absolute left-1/2 top-0 bottom-0 w-0.5 bg-gray-400/70 -translate-x-1/2 z-10" />
-
-        {/* Potencia actual real del ESC */}
-        {fillWidthPct > 0 && (
-          <div
-            className={`absolute top-0 bottom-0 transition-[left,width] duration-75 ease-linear ${
-              clampedCurrent >= 0 ? "bg-blue-500" : "bg-amber-500"
-            }`}
-            style={{
-              left: `${fillLeftPct}%`,
-              width: `${fillWidthPct}%`,
-            }}
-          />
-        )}
-
-        {/* Indicador de velocidad objetivo */}
-        <div
-          className="absolute top-0 bottom-0 w-1 bg-white shadow z-20 -translate-x-1/2 transition-[left] duration-75"
-          style={{ left: `${targetMarkerLeftPct}%` }}
-          title={`Objetivo: ${formatSignedSpeed(clampedTarget)}`}
-        />
-      </div>
-
-      <div className="flex items-center justify-between text-[11px] text-gray-400 font-mono">
-        <span>-100%</span>
-        <span className="text-gray-200 font-semibold">
-          Real: {formatSignedSpeed(clampedCurrent)} · Obj:{" "}
-          {formatSignedSpeed(clampedTarget)}
-        </span>
-        <span>+100%</span>
-      </div>
-    </div>
-  );
-};
-
 export const Controls = ({ onKonamiInput }: ControlsProps) => {
-  const { socket, robotoStatus, isConnected, enabledModules, motorTelemetry } =
+  const { socket, robotoStatus, isConnected, enabledModules } =
     useRobotoContext();
   const [activeMove, setActiveMove] = useState<MovePayload>({
     command: MoveCommand.Stop,
     speed: 0,
   });
 
-  const isHoldingRef = useRef(false);
-  const pressIdRef = useRef(0);
-  const lastConfirmedSpeedRef = useRef<number>(robotoStatus.movementSpeed);
-  const cancelPendingMoveRef = useRef<(() => void) | null>(null);
+  const stopMove = useCallback(() => {
+    setActiveMove({ command: MoveCommand.Stop, speed: 0 });
 
-  useEffect(() => {
-    lastConfirmedSpeedRef.current = robotoStatus.movementSpeed;
-  }, [robotoStatus.movementSpeed]);
-
-  const cancelPendingMove = useCallback(() => {
-    cancelPendingMoveRef.current?.();
-    cancelPendingMoveRef.current = null;
-  }, []);
-
-  const stopMove = useCallback(
-    (force = false) => {
-      cancelPendingMove();
-      pressIdRef.current += 1;
-
-      const wasHolding = isHoldingRef.current;
-      isHoldingRef.current = false;
-
-      if (!force && !wasHolding) return;
-
-      setActiveMove({ command: MoveCommand.Stop, speed: 0 });
-
-      if (!socket || !enabledModules.motors) return;
-      socket.emit("move", MoveCommand.Stop);
-    },
-    [cancelPendingMove, enabledModules.motors, socket]
-  );
+    if (!socket || !enabledModules.motors) return;
+    socket.emit("move", MoveCommand.Stop);
+  }, [enabledModules.motors, socket]);
 
   const startMove = useCallback(
     (command: MoveCommand, speed: Exclude<MoveSpeed, 0>) => {
       if (!enabledModules.motors) return;
       onKonamiInput?.(command);
-      cancelPendingMove();
-
-      pressIdRef.current += 1;
-      const currentPressId = pressIdRef.current;
-      isHoldingRef.current = true;
       setActiveMove({ command, speed });
 
       if (!socket) return;
-
-      if (lastConfirmedSpeedRef.current === speed) {
-        socket.emit("move", command);
-        return;
-      }
-
-      const handleSpeedConfirmed = (status: RobotoStatus) => {
-        if (Number(status.movementSpeed) !== speed) return;
-
-        cancelPendingMove();
-        lastConfirmedSpeedRef.current = speed;
-
-        if (pressIdRef.current !== currentPressId || !isHoldingRef.current) {
-          return;
-        }
-
-        socket.emit("move", command);
-      };
-
-      socket.on("receive-current-status", handleSpeedConfirmed);
-      cancelPendingMoveRef.current = () => {
-        socket.off("receive-current-status", handleSpeedConfirmed);
-      };
-
-      socket.emit("speed", speed);
+      // Enviar dirección y velocidad juntos en una sola petición atómica
+      socket.emit("move", { command, speed });
     },
-    [cancelPendingMove, enabledModules.motors, onKonamiInput, socket]
+    [enabledModules.motors, onKonamiInput, socket]
   );
 
   const isDogMode = robotoStatus.movementMode === MovementMode.DOG;
@@ -257,22 +104,10 @@ export const Controls = ({ onKonamiInput }: ControlsProps) => {
   const isControlMode = robotoStatus.movementMode === MovementMode.CONTROL;
 
   useEffect(() => {
-    const handleWindowBlur = () => {
-      stopMove(false);
-    };
-
-    window.addEventListener("blur", handleWindowBlur);
-    return () => {
-      window.removeEventListener("blur", handleWindowBlur);
-      stopMove(false);
-    };
-  }, [stopMove]);
-
-  useEffect(() => {
     if (!isControlMode) {
-      stopMove(false);
+      setActiveMove({ command: MoveCommand.Stop, speed: 0 });
     }
-  }, [isControlMode, stopMove]);
+  }, [isControlMode]);
 
   const isActive = (command: MoveCommand, speed: MoveSpeed) =>
     activeMove.command === command && activeMove.speed === speed;
@@ -307,33 +142,12 @@ export const Controls = ({ onKonamiInput }: ControlsProps) => {
       <button
         key={`${command}-${speed}`}
         type="button"
-        title={`Mantener presionado: ${COMMAND_LABELS[command]} - Velocidad ${level} (${speed})`}
+        title={`${COMMAND_LABELS[command]} - Velocidad ${level} (${speed})`}
         aria-label={`${COMMAND_LABELS[command]} velocidad ${speed}`}
-        onPointerDown={(e) => {
+        aria-pressed={active}
+        onClick={() => {
           if (!isControlMode) return;
-          e.preventDefault();
-          try {
-            e.currentTarget.setPointerCapture(e.pointerId);
-          } catch {
-            // Ignorar si el dispositivo/evento no soporta pointer capture
-          }
           startMove(command, speed);
-        }}
-        onPointerUp={() => stopMove(false)}
-        onPointerCancel={() => stopMove(false)}
-        onLostPointerCapture={() => stopMove(false)}
-        onKeyDown={(e) => {
-          if (!isControlMode || e.repeat) return;
-          if (e.key === " " || e.key === "Enter") {
-            e.preventDefault();
-            startMove(command, speed);
-          }
-        }}
-        onKeyUp={(e) => {
-          if (e.key === " " || e.key === "Enter") {
-            e.preventDefault();
-            stopMove(false);
-          }
         }}
         onContextMenu={(e) => e.preventDefault()}
         className={`flex flex-col items-center justify-center gap-0.5 w-12 h-12 sm:w-16 sm:h-16 md:w-20 md:h-20 rounded-lg transition-colors select-none touch-none ${
@@ -390,23 +204,6 @@ export const Controls = ({ onKonamiInput }: ControlsProps) => {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-6">
-        <MotorRampGauge
-          label="Motor Izquierdo"
-          pinLabel="GPIO 18"
-          currentSpeed={motorTelemetry.leftSpeed}
-          targetSpeed={motorTelemetry.targetLeftSpeed}
-          currentPulseUs={motorTelemetry.leftPulseUs}
-        />
-        <MotorRampGauge
-          label="Motor Derecho"
-          pinLabel="GPIO 13"
-          currentSpeed={motorTelemetry.rightSpeed}
-          targetSpeed={motorTelemetry.targetRightSpeed}
-          currentPulseUs={motorTelemetry.rightPulseUs}
-        />
-      </div>
-
       <div className="flex flex-col items-center justify-center gap-2 sm:gap-3">
         {/* Adelante: de mayor velocidad (90) afuera hacia menor (30) cerca del centro */}
         <div className="flex flex-col items-center gap-2 sm:gap-3">
@@ -431,7 +228,7 @@ export const Controls = ({ onKonamiInput }: ControlsProps) => {
             type="button"
             title="Parar motores (0)"
             aria-label="Parar motores"
-            onClick={() => stopMove(true)}
+            onClick={() => stopMove()}
             className={`flex flex-col items-center justify-center gap-0.5 w-12 h-12 sm:w-16 sm:h-16 md:w-20 md:h-20 rounded-lg transition-colors select-none touch-none ${
               isActive(MoveCommand.Stop, 0)
                 ? "bg-red-600 hover:bg-red-500 ring-2 ring-red-300"

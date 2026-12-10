@@ -3,11 +3,7 @@ import { RobotoLocationHook } from "../hooks/useRobotoLocation";
 import { RobotoStreamHook } from "../hooks/useRobotoStream";
 import { Socket } from "socket.io-client";
 import { KonamiCodeHook } from "../hooks/useKonamiCode";
-import {
-  DEFAULT_MOTOR_TELEMETRY,
-  MovementMode,
-  RobotoStatusHook,
-} from "../hooks/useRobotoStatus";
+import { MovementMode, RobotoStatusHook } from "../hooks/useRobotoStatus";
 import { RobotoSensorsHook } from "../hooks/useRobotoSensors";
 import { BombModeEnum } from "../hooks/useRobotoBomb";
 import {
@@ -71,8 +67,6 @@ const RobotoContext = createContext<RobotoContextI>({
   setMovementSpeed: function (): void {
     throw new Error("Function not implemented.");
   },
-  motorTelemetry: DEFAULT_MOTOR_TELEMETRY,
-  setMotorTelemetry: () => {},
   setTds: function (): void {
     throw new Error("Function not implemented.");
   },

@@ -6,7 +6,7 @@ import { GPSInfo } from "./components/GPSInfo";
 import { ModuleSelector } from "./components/ModuleSelector";
 import useRobotoContext from "./hooks/useRobotoContext";
 import { BombModeEnum } from "./hooks/useRobotoBomb";
-import { MotorTelemetry, RobotoStatus } from "./hooks/useRobotoStatus";
+import { RobotoStatus } from "./hooks/useRobotoStatus";
 import { CoordinatesI, Direction } from "./hooks/useRobotoLocation";
 import { TrajectoryLogData } from "./hooks/useTrajectoryLog";
 
@@ -43,7 +43,6 @@ export default function App() {
     setTrajectoryLog,
     setIsLoadingTrajectoryLog,
     setTrajectoryLogError,
-    setMotorTelemetry,
   } = useRobotoContext();
 
   const { bombMode } = robotoStatus;
@@ -169,16 +168,8 @@ export default function App() {
       }
     };
 
-    const handleMotorTelemetry = (data: MotorTelemetry) => {
-      setMotorTelemetry(data);
-    };
-
     socket.on("receive-trajectory-log", handleTrajectoryLog);
     socket.on("robot-error", handleRobotError);
-
-    if (enabledModules.motors) {
-      socket.on("receive-motor-telemetry", handleMotorTelemetry);
-    }
 
     if (enabledModules.camera) {
       socket.on("receive-video-stream", handleVideoStream);
@@ -216,7 +207,6 @@ export default function App() {
       socket.off("receive-current-sensors", handleCurrentSensors);
       socket.off("receive-trajectory-log", handleTrajectoryLog);
       socket.off("robot-error", handleRobotError);
-      socket.off("receive-motor-telemetry", handleMotorTelemetry);
     };
   }, [
     changeRobotoStatus,
@@ -230,7 +220,6 @@ export default function App() {
     setDirection,
     setHeading,
     setIsLoadingTrajectoryLog,
-    setMotorTelemetry,
     setOrientation,
     setSensorHistory,
     setSpeed,
