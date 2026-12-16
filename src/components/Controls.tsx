@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  AlertOctagon,
   Navigation,
   ChevronUp,
   ChevronDown,
@@ -8,6 +9,8 @@ import {
   Hand,
   Dog,
   MapPinned,
+  Power,
+  ShieldCheck,
   Waypoints,
 } from "lucide-react";
 import useRobotoContext from "../hooks/useRobotoContext";
@@ -77,6 +80,63 @@ export const Controls = ({ onKonamiInput }: ControlsProps) => {
     command: MoveCommand.Stop,
     speed: 0,
   });
+  const [pendingSafetyAction, setPendingSafetyAction] = useState<
+    "estop" | "arm" | "disarm" | null
+  >(null);
+  const [safetyFeedback, setSafetyFeedback] = useState<{
+    type: "success" | "error";
+    message: string;
+  } | null>(null);
+
+  const propulsion = robotoStatus.propulsion;
+  const isEstopActive = Boolean(propulsion?.estop);
+  const isArmed = propulsion ? propulsion.armed : true;
+  const canDrive =
+    robotoStatus.movementMode === MovementMode.CONTROL &&
+    !isEstopActive &&
+    isArmed;
+
+  useEffect(() => {
+    if (!socket) return;
+
+    const handlePropulsionAction = (payload: {
+      action?: string;
+      status?: string;
+      message?: string;
+    }) => {
+      setPendingSafetyAction(null);
+      if (payload?.message) {
+        setSafetyFeedback({
+          type: payload.status === "error" ? "error" : "success",
+          message: payload.message,
+        });
+      }
+    };
+
+    const handleRobotError = (err: { event?: string; message?: string }) => {
+      if (err?.event === "estop" || err?.event === "arm") {
+        setPendingSafetyAction(null);
+        setSafetyFeedback({
+          type: "error",
+          message: err.message || "Error al ejecutar comando de seguridad",
+        });
+      }
+    };
+
+    socket.on("receive-propulsion-action", handlePropulsionAction);
+    socket.on("robot-error", handleRobotError);
+
+    return () => {
+      socket.off("receive-propulsion-action", handlePropulsionAction);
+      socket.off("robot-error", handleRobotError);
+    };
+  }, [socket]);
+
+  useEffect(() => {
+    if (isEstopActive || !isArmed) {
+      setActiveMove({ command: MoveCommand.Stop, speed: 0 });
+    }
+  }, [isArmed, isEstopActive]);
 
   const stopMove = useCallback(() => {
     setActiveMove({ command: MoveCommand.Stop, speed: 0 });
@@ -87,7 +147,7 @@ export const Controls = ({ onKonamiInput }: ControlsProps) => {
 
   const startMove = useCallback(
     (command: MoveCommand, speed: Exclude<MoveSpeed, 0>) => {
-      if (!enabledModules.motors) return;
+      if (!enabledModules.motors || isEstopActive || !isArmed) return;
       onKonamiInput?.(command);
       setActiveMove({ command, speed });
 
@@ -95,8 +155,27 @@ export const Controls = ({ onKonamiInput }: ControlsProps) => {
       // Enviar dirección y velocidad juntos en una sola petición atómica
       socket.emit("move", { command, speed });
     },
-    [enabledModules.motors, onKonamiInput, socket]
+    [enabledModules.motors, isArmed, isEstopActive, onKonamiInput, socket]
   );
+
+  const handleEstop = useCallback(() => {
+    setActiveMove({ command: MoveCommand.Stop, speed: 0 });
+    if (!socket) return;
+    setPendingSafetyAction("estop");
+    setSafetyFeedback(null);
+    socket.emit("estop");
+  }, [socket]);
+
+  const handleArmToggle = useCallback(() => {
+    if (!socket) return;
+    const nextArm = isEstopActive || !isArmed;
+    if (!nextArm) {
+      setActiveMove({ command: MoveCommand.Stop, speed: 0 });
+    }
+    setPendingSafetyAction(nextArm ? "arm" : "disarm");
+    setSafetyFeedback(null);
+    socket.emit("arm", nextArm);
+  }, [isArmed, isEstopActive, socket]);
 
   const isDogMode = robotoStatus.movementMode === MovementMode.DOG;
   const isMapMode = robotoStatus.movementMode === MovementMode.MAP;
@@ -146,7 +225,7 @@ export const Controls = ({ onKonamiInput }: ControlsProps) => {
         aria-label={`${COMMAND_LABELS[command]} velocidad ${speed}`}
         aria-pressed={active}
         onClick={() => {
-          if (!isControlMode) return;
+          if (!canDrive) return;
           startMove(command, speed);
         }}
         onContextMenu={(e) => e.preventDefault()}
@@ -154,8 +233,8 @@ export const Controls = ({ onKonamiInput }: ControlsProps) => {
           active
             ? "bg-blue-600 hover:bg-blue-500 ring-2 ring-blue-300"
             : "bg-gray-700 hover:bg-gray-600 active:bg-gray-500"
-        } ${!isControlMode ? "opacity-50 cursor-not-allowed" : ""}`}
-        disabled={!isControlMode}
+        } ${!canDrive ? "opacity-50 cursor-not-allowed" : ""}`}
+        disabled={!canDrive}
       >
         <DirectionArrows command={command} count={level} />
         <span className="text-[10px] sm:text-xs font-medium leading-none text-gray-300 pointer-events-none">
@@ -202,6 +281,120 @@ export const Controls = ({ onKonamiInput }: ControlsProps) => {
             <span>{isConnected ? "Conectado" : "Desconectado"}</span>
           </div>
         </div>
+      </div>
+
+      {/* Barra de seguridad y estado de propulsión (ROS 2: /estop, /arm, /propulsion/status) */}
+      <div className="mb-6 p-3 rounded-lg bg-gray-900/60 border border-gray-700/80 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            {propulsion ? (
+              <>
+                <span
+                  className={`px-2.5 py-1 rounded-full font-semibold border ${
+                    propulsion.estop
+                      ? "bg-red-600 text-white border-red-400 animate-pulse"
+                      : propulsion.armed
+                        ? "bg-green-500/20 text-green-300 border-green-500/40"
+                        : "bg-yellow-500/20 text-yellow-300 border-yellow-500/40"
+                  }`}
+                >
+                  {propulsion.estop
+                    ? "E-STOP ACTIVO"
+                    : propulsion.armed
+                      ? "Armado"
+                      : "Desarmado"}
+                </span>
+
+                {propulsion.watchdogTriggered && (
+                  <span className="px-2 py-1 rounded-full font-medium bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                    Watchdog activo
+                  </span>
+                )}
+
+                <span className="px-2 py-1 rounded-md bg-gray-800 text-gray-300 font-mono">
+                  {propulsion.useSim ? "SIM" : "HW"} · {propulsion.backend}
+                </span>
+
+                <span className="px-2 py-1 rounded-md bg-gray-800 text-gray-300 font-mono">
+                  Izq: {propulsion.pulseLeftUs} µs · Der:{" "}
+                  {propulsion.pulseRightUs} µs
+                </span>
+              </>
+            ) : (
+              <span className="text-gray-400">
+                Seguridad de propulsión (ROS 2)
+              </span>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleArmToggle}
+              disabled={!socket || pendingSafetyAction !== null}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+                isEstopActive || !isArmed
+                  ? "bg-green-600 hover:bg-green-500 text-white"
+                  : "bg-gray-700 hover:bg-gray-600 text-gray-100 border border-gray-600"
+              }`}
+            >
+              {isEstopActive || !isArmed ? (
+                <ShieldCheck className="w-4 h-4" />
+              ) : (
+                <Power className="w-4 h-4" />
+              )}
+              <span>
+                {pendingSafetyAction === "arm"
+                  ? "Armando..."
+                  : pendingSafetyAction === "disarm"
+                    ? "Desarmando..."
+                    : isEstopActive
+                      ? "Rearmar ESCs"
+                      : isArmed
+                        ? "Desarmar"
+                        : "Armar ESCs"}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleEstop}
+              disabled={!socket || pendingSafetyAction === "estop"}
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold bg-red-600 hover:bg-red-500 active:bg-red-700 text-white ring-1 ring-red-400/60 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <AlertOctagon className="w-4 h-4" />
+              <span>
+                {pendingSafetyAction === "estop" ? "Deteniendo..." : "E-STOP"}
+              </span>
+            </button>
+          </div>
+        </div>
+
+        {(isEstopActive || (propulsion && !propulsion.armed)) && (
+          <div
+            className={`text-xs px-3 py-2 rounded-md border ${
+              isEstopActive
+                ? "bg-red-950/60 border-red-500/40 text-red-200"
+                : "bg-yellow-950/50 border-yellow-500/30 text-yellow-200"
+            }`}
+          >
+            {isEstopActive
+              ? 'Parada de emergencia activa: el movimiento está bloqueado. Pulsa "Rearmar ESCs" cuando sea seguro continuar.'
+              : 'Motores desarmados: pulsa "Armar ESCs" para habilitar el control de movimiento.'}
+          </div>
+        )}
+
+        {safetyFeedback && (
+          <div
+            className={`text-xs px-3 py-1.5 rounded-md ${
+              safetyFeedback.type === "error"
+                ? "bg-red-900/40 text-red-300 border border-red-500/30"
+                : "bg-blue-900/30 text-blue-200 border border-blue-500/30"
+            }`}
+          >
+            {safetyFeedback.message}
+          </div>
+        )}
       </div>
 
       <div className="flex flex-col items-center justify-center gap-2 sm:gap-3">
