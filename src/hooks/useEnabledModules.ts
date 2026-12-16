@@ -1,29 +1,21 @@
 import { Dispatch, SetStateAction, useCallback, useEffect, useState } from "react";
 
-export type RobotModuleKey =
-  | "motors"
-  | "gps"
-  | "camera"
-  | "arduino"
-  | "waterbomb";
+export type RobotModuleKey = "motors" | "gps" | "camera";
 
 export interface EnabledModules {
   motors: boolean;
   gps: boolean;
   camera: boolean;
-  arduino: boolean;
-  waterbomb: boolean;
 }
 
 export const DEFAULT_ENABLED_MODULES: EnabledModules = {
   motors: true,
   gps: true,
   camera: true,
-  arduino: false,
-  waterbomb: false,
 };
 
-const STORAGE_KEY = "nahumbot.enabledModules";
+// Nueva clave para limpiar configuraciones previas (ej. solo motores / módulos legacy de agua)
+const STORAGE_KEY = "nahumbot.ros2.enabledModules";
 
 function loadInitialModules(): EnabledModules {
   try {
@@ -43,14 +35,6 @@ function loadInitialModules(): EnabledModules {
         typeof parsed.camera === "boolean"
           ? parsed.camera
           : DEFAULT_ENABLED_MODULES.camera,
-      arduino:
-        typeof parsed.arduino === "boolean"
-          ? parsed.arduino
-          : DEFAULT_ENABLED_MODULES.arduino,
-      waterbomb:
-        typeof parsed.waterbomb === "boolean"
-          ? parsed.waterbomb
-          : DEFAULT_ENABLED_MODULES.waterbomb,
     };
   } catch {
     return DEFAULT_ENABLED_MODULES;

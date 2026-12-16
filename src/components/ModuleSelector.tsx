@@ -1,9 +1,7 @@
 import { useState } from "react";
 import {
-  Activity,
   ChevronDown,
   Compass,
-  Droplets,
   Navigation,
   SlidersHorizontal,
   Video,
@@ -19,7 +17,7 @@ interface ModuleItem {
   key: RobotModuleKey;
   label: string;
   description: string;
-  flagHint: string;
+  rosHint: string;
   icon: React.ComponentType<{ className?: string }>;
 }
 
@@ -27,37 +25,23 @@ const MODULE_ITEMS: readonly ModuleItem[] = [
   {
     key: "motors",
     label: "Motores",
-    description: "Control de dirección y velocidad",
-    flagHint: "--no-motors",
+    description: "Propulsión diferencial y control manual (/cmd_vel_manual)",
+    rosHint: "propulsion_node",
     icon: Navigation,
   },
   {
     key: "gps",
-    label: "GPS y Mapa",
-    description: "Ubicación en vivo y objetivos",
-    flagHint: "--no-gps",
+    label: "GPS / IMU y Mapa",
+    description: "Ubicación (/gps/fix) y rumbo (/imu/data)",
+    rosHint: "enable_gps:=false",
     icon: Compass,
   },
   {
     key: "camera",
     label: "Cámara",
-    description: "Transmisión de video en vivo",
-    flagHint: "--no-camera",
+    description: "Transmisión en vivo (/camera/image_raw/compressed)",
+    rosHint: "enable_camera:=false",
     icon: Video,
-  },
-  {
-    key: "arduino",
-    label: "Sensores",
-    description: "Lecturas de agua (Arduino)",
-    flagHint: "--no-arduino",
-    icon: Activity,
-  },
-  {
-    key: "waterbomb",
-    label: "Bombas de agua",
-    description: "Llenado y vaciado de muestra",
-    flagHint: "--no-waterbomb",
-    icon: Droplets,
   },
 ];
 
@@ -83,7 +67,7 @@ export const ModuleSelector = () => {
         <div className="flex flex-wrap items-center gap-2.5">
           <SlidersHorizontal className="w-5 h-5 text-blue-400 shrink-0" />
           <span className="font-semibold text-sm sm:text-base">
-            Módulos activos
+            Módulos activos (ROS 2)
           </span>
           <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 border border-blue-500/30">
             {activeCount}/{MODULE_ITEMS.length}
@@ -116,21 +100,24 @@ export const ModuleSelector = () => {
         <div className="px-4 pb-4 pt-3 border-t border-gray-700/80 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs sm:text-sm text-gray-400">
-              Selecciona solo los módulos que están corriendo en el robot para no
-              enviar peticiones ni procesar eventos de módulos desactivados.
+              Selecciona los módulos activos en el USV para mostrar solo los
+              paneles y streams que estén corriendo en ROS 2.
             </p>
 
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() =>
-                  applyPreset({
-                    motors: false,
-                    gps: true,
-                    camera: false,
-                    arduino: false,
-                    waterbomb: false,
-                  })
+                  applyPreset({ motors: true, gps: false, camera: false })
+                }
+                className="text-xs px-2.5 py-1 rounded-md bg-blue-600/20 hover:bg-blue-600/35 text-blue-300 border border-blue-500/30 transition-colors"
+              >
+                Solo Motores
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  applyPreset({ motors: false, gps: true, camera: false })
                 }
                 className="text-xs px-2.5 py-1 rounded-md bg-blue-600/20 hover:bg-blue-600/35 text-blue-300 border border-blue-500/30 transition-colors"
               >
@@ -141,33 +128,12 @@ export const ModuleSelector = () => {
                 onClick={() => applyPreset(DEFAULT_ENABLED_MODULES)}
                 className="text-xs px-2.5 py-1 rounded-md bg-gray-700 hover:bg-gray-600 text-gray-200 transition-colors"
               >
-                Básico
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  applyPreset({
-                    motors: true,
-                    gps: true,
-                    camera: true,
-                    arduino: true,
-                    waterbomb: true,
-                  })
-                }
-                className="text-xs px-2.5 py-1 rounded-md bg-gray-700 hover:bg-gray-600 text-gray-200 transition-colors"
-              >
                 Todos
               </button>
               <button
                 type="button"
                 onClick={() =>
-                  applyPreset({
-                    motors: false,
-                    gps: false,
-                    camera: false,
-                    arduino: false,
-                    waterbomb: false,
-                  })
+                  applyPreset({ motors: false, gps: false, camera: false })
                 }
                 className="text-xs px-2.5 py-1 rounded-md bg-gray-700/70 hover:bg-gray-600 text-gray-300 transition-colors"
               >
@@ -176,7 +142,7 @@ export const ModuleSelector = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             {MODULE_ITEMS.map((item) => {
               const Icon = item.icon;
               const enabled = enabledModules[item.key];
@@ -208,7 +174,7 @@ export const ModuleSelector = () => {
                       {item.description}
                     </p>
                     <span className="inline-block text-[10px] font-mono text-gray-500">
-                      {enabled ? "Activo" : item.flagHint}
+                      {enabled ? "Activo" : item.rosHint}
                     </span>
                   </div>
 
