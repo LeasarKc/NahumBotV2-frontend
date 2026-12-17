@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { VideoFeed } from "./components/VideoFeed";
+import { CollectorPanel } from "./components/CollectorPanel";
 import { Controls } from "./components/Controls";
 import { GPSInfo } from "./components/GPSInfo";
 import { LidarScanData, LidarView } from "./components/LidarView";
@@ -227,6 +228,10 @@ export default function App() {
               <div>
                 <Controls onKonamiInput={addToSequence} />
               </div>
+            )}
+
+            {(enabledModules.camera || enabledModules.motors) && (
+              <CollectorPanel />
             )}
           </div>
         )}

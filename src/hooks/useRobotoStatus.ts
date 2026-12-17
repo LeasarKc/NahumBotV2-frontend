@@ -17,6 +17,32 @@ export interface PropulsionStatus {
   backend: string;
 }
 
+export interface VisionDetectionItem {
+  label: string;
+  confidence: number;
+  cx_norm: number;
+  cy_norm: number;
+  distance_m: number;
+  bearing_rad: number;
+}
+
+export interface VisionStatus {
+  overlayEnabled: boolean;
+  hasDebugImage: boolean;
+  backend: string;
+  inferenceMs: number;
+  detections: VisionDetectionItem[];
+}
+
+export interface CollectorStatus {
+  state: string;
+  gateOpen: boolean;
+  active: boolean;
+  useSim: boolean;
+  captureConfirmed: boolean;
+  totalCollected: number;
+}
+
 export default function useRobotoLocation(): RobotoStatusHook {
   const [running, setRunning] = useState<boolean>(false);
   const [movementMode, setMovementMode] = useState<MovementMode>(
@@ -28,6 +54,10 @@ export default function useRobotoLocation(): RobotoStatusHook {
     undefined
   );
   const [propulsion, setPropulsion] = useState<PropulsionStatus | undefined>(
+    undefined
+  );
+  const [vision, setVision] = useState<VisionStatus | undefined>(undefined);
+  const [collector, setCollector] = useState<CollectorStatus | undefined>(
     undefined
   );
   const [hasCamera, setHasCamera] = useState<boolean | undefined>(undefined);
@@ -46,6 +76,12 @@ export default function useRobotoLocation(): RobotoStatusHook {
     }
     if (status.propulsion !== undefined) {
       setPropulsion(status.propulsion);
+    }
+    if (status.vision !== undefined) {
+      setVision(status.vision);
+    }
+    if (status.collector !== undefined) {
+      setCollector(status.collector);
     }
     if (status.hasCamera !== undefined) {
       setHasCamera(status.hasCamera);
@@ -66,6 +102,8 @@ export default function useRobotoLocation(): RobotoStatusHook {
       bombMode,
       currentAction,
       propulsion,
+      vision,
+      collector,
       hasCamera,
       hasGps,
       hasImu,
@@ -77,6 +115,8 @@ export default function useRobotoLocation(): RobotoStatusHook {
     bombMode,
     currentAction,
     propulsion,
+    vision,
+    collector,
     hasCamera,
     hasGps,
     hasImu,
@@ -105,6 +145,8 @@ export interface RobotoStatus {
   bombMode: BombModeEnum;
   currentAction?: string;
   propulsion?: PropulsionStatus;
+  vision?: VisionStatus;
+  collector?: CollectorStatus;
   hasCamera?: boolean;
   hasGps?: boolean;
   hasImu?: boolean;
