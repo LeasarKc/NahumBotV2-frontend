@@ -1,17 +1,19 @@
 import { Dispatch, SetStateAction, useCallback, useEffect, useState } from "react";
 
-export type RobotModuleKey = "motors" | "gps" | "camera";
+export type RobotModuleKey = "motors" | "gps" | "camera" | "lidar";
 
 export interface EnabledModules {
   motors: boolean;
   gps: boolean;
   camera: boolean;
+  lidar: boolean;
 }
 
 export const DEFAULT_ENABLED_MODULES: EnabledModules = {
   motors: true,
   gps: true,
   camera: true,
+  lidar: true,
 };
 
 // Nueva clave para limpiar configuraciones previas (ej. solo motores / módulos legacy de agua)
@@ -35,6 +37,10 @@ function loadInitialModules(): EnabledModules {
         typeof parsed.camera === "boolean"
           ? parsed.camera
           : DEFAULT_ENABLED_MODULES.camera,
+      lidar:
+        typeof parsed.lidar === "boolean"
+          ? parsed.lidar
+          : DEFAULT_ENABLED_MODULES.lidar,
     };
   } catch {
     return DEFAULT_ENABLED_MODULES;

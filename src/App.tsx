@@ -1,7 +1,8 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { VideoFeed } from "./components/VideoFeed";
 import { Controls } from "./components/Controls";
 import { GPSInfo } from "./components/GPSInfo";
+import { LidarScanData, LidarView } from "./components/LidarView";
 import { ModuleSelector } from "./components/ModuleSelector";
 import useRobotoContext from "./hooks/useRobotoContext";
 import { RobotoStatus } from "./hooks/useRobotoStatus";
@@ -27,12 +28,25 @@ export default function App() {
     setTrajectoryLogError,
   } = useRobotoContext();
 
+  const [lidarScan, setLidarScan] = useState<LidarScanData | null>(null);
+  const [lidarHz, setLidarHz] = useState<number>(0);
+  const lidarTimestampsRef = useRef<number[]>([]);
+
   // Limpiar frame cuando la cámara se desactiva
   useEffect(() => {
     if (!enabledModules.camera) {
       setStreamFrame(null);
     }
   }, [enabledModules.camera, setStreamFrame]);
+
+  // Limpiar barrido cuando el LiDAR se desactiva
+  useEffect(() => {
+    if (!enabledModules.lidar) {
+      setLidarScan(null);
+      setLidarHz(0);
+      lidarTimestampsRef.current = [];
+    }
+  }, [enabledModules.lidar]);
 
   // Informar al backend intermedio qué módulos están activos (manteniendo legacy en false)
   useEffect(() => {
@@ -80,6 +94,21 @@ export default function App() {
     const handleCurrentStatus = (data: RobotoStatus) => {
       changeRobotoStatus(data);
     };
+    const handleLidarScan = (data: LidarScanData) => {
+      setLidarScan(data);
+      const now = performance.now();
+      const ts = lidarTimestampsRef.current;
+      ts.push(now);
+      while (ts.length > 0 && now - ts[0] > 2000) {
+        ts.shift();
+      }
+      if (ts.length >= 2) {
+        const spanSec = (ts[ts.length - 1] - ts[0]) / 1000;
+        if (spanSec > 0) {
+          setLidarHz((ts.length - 1) / spanSec);
+        }
+      }
+    };
     const handleTrajectoryLog = (data: TrajectoryLogData) => {
       setTrajectoryLog(data);
       setIsLoadingTrajectoryLog(false);
@@ -109,7 +138,11 @@ export default function App() {
       socket.on("receive-heading", handleHeading);
     }
 
-    if (enabledModules.motors || enabledModules.gps) {
+    if (enabledModules.lidar) {
+      socket.on("receive-lidar-scan", handleLidarScan);
+    }
+
+    if (enabledModules.motors || enabledModules.gps || enabledModules.lidar) {
       socket.on("receive-current-status", handleCurrentStatus);
     }
 
@@ -120,6 +153,7 @@ export default function App() {
       socket.off("receive-gps-orientation", handleGpsOrientation);
       socket.off("receive-direction", handleDirection);
       socket.off("receive-heading", handleHeading);
+      socket.off("receive-lidar-scan", handleLidarScan);
       socket.off("receive-current-status", handleCurrentStatus);
       socket.off("receive-trajectory-log", handleTrajectoryLog);
       socket.off("robot-error", handleRobotError);
@@ -128,6 +162,7 @@ export default function App() {
     changeRobotoStatus,
     enabledModules.camera,
     enabledModules.gps,
+    enabledModules.lidar,
     enabledModules.motors,
     setCoordinates,
     setDirection,
@@ -142,7 +177,8 @@ export default function App() {
   ]);
 
   const showTopRow = enabledModules.camera || enabledModules.gps;
-  const hasAnyModuleEnabled = showTopRow || enabledModules.motors;
+  const hasAnyModuleEnabled =
+    showTopRow || enabledModules.motors || enabledModules.lidar;
 
   return (
     <div
@@ -181,6 +217,10 @@ export default function App() {
                 )}
                 {enabledModules.gps && <GPSInfo />}
               </div>
+            )}
+
+            {enabledModules.lidar && (
+              <LidarView scan={lidarScan} scanHz={lidarHz} />
             )}
 
             {enabledModules.motors && (

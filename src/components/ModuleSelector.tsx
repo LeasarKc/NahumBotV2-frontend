@@ -3,6 +3,7 @@ import {
   ChevronDown,
   Compass,
   Navigation,
+  Radar,
   SlidersHorizontal,
   Video,
 } from "lucide-react";
@@ -42,6 +43,13 @@ const MODULE_ITEMS: readonly ModuleItem[] = [
     description: "Transmisión en vivo (/camera/image_raw/compressed)",
     rosHint: "enable_camera:=false",
     icon: Video,
+  },
+  {
+    key: "lidar",
+    label: "LiDAR 2D",
+    description: "Radar de obstáculos en tiempo real (/scan)",
+    rosHint: "/scan (LaserScan)",
+    icon: Radar,
   },
 ];
 
@@ -108,7 +116,12 @@ export const ModuleSelector = () => {
               <button
                 type="button"
                 onClick={() =>
-                  applyPreset({ motors: true, gps: false, camera: false })
+                  applyPreset({
+                    motors: true,
+                    gps: false,
+                    camera: false,
+                    lidar: false,
+                  })
                 }
                 className="text-xs px-2.5 py-1 rounded-md bg-blue-600/20 hover:bg-blue-600/35 text-blue-300 border border-blue-500/30 transition-colors"
               >
@@ -117,7 +130,26 @@ export const ModuleSelector = () => {
               <button
                 type="button"
                 onClick={() =>
-                  applyPreset({ motors: false, gps: true, camera: false })
+                  applyPreset({
+                    motors: false,
+                    gps: false,
+                    camera: false,
+                    lidar: true,
+                  })
+                }
+                className="text-xs px-2.5 py-1 rounded-md bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-300 border border-emerald-500/30 transition-colors"
+              >
+                Solo LiDAR
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  applyPreset({
+                    motors: false,
+                    gps: true,
+                    camera: false,
+                    lidar: false,
+                  })
                 }
                 className="text-xs px-2.5 py-1 rounded-md bg-blue-600/20 hover:bg-blue-600/35 text-blue-300 border border-blue-500/30 transition-colors"
               >
@@ -133,7 +165,12 @@ export const ModuleSelector = () => {
               <button
                 type="button"
                 onClick={() =>
-                  applyPreset({ motors: false, gps: false, camera: false })
+                  applyPreset({
+                    motors: false,
+                    gps: false,
+                    camera: false,
+                    lidar: false,
+                  })
                 }
                 className="text-xs px-2.5 py-1 rounded-md bg-gray-700/70 hover:bg-gray-600 text-gray-300 transition-colors"
               >
@@ -142,7 +179,7 @@ export const ModuleSelector = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
             {MODULE_ITEMS.map((item) => {
               const Icon = item.icon;
               const enabled = enabledModules[item.key];
